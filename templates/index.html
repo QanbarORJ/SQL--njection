@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SQLi Playground — SQL Injection Educational Lab</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-initial-view="{{ initial_view }}" data-mode="vulnerable">
+    <!-- Top Security Telemetry Bar -->
+    <header class="top-header">
+        <div class="header-brand" data-nav="overview" role="button" tabindex="0">
+            <div class="brand-mark" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                    <polyline points="9 12 11 14 15 10"></polyline>
+                </svg>
+            </div>
+            <div>
+                <span class="brand-title">SQLi Playground</span>
+                <span class="brand-subtitle">University Cybersecurity Lab</span>
+            </div>
+        </div>
+
+        <nav class="main-nav" aria-label="Primary Navigation">
+            <button type="button" class="nav-link" data-nav="overview">Overview</button>
+            <button type="button" class="nav-link" data-nav="login">Login System</button>
+            <button type="button" class="nav-link" data-nav="employees">Employee Search</button>
+            <button type="button" class="nav-link" data-nav="attacks">Attack Demonstration</button>
+            <button type="button" class="nav-link" data-nav="comparison">Security Comparison</button>
+        </nav>
+
+        <div class="header-controls">
+            <div class="mode-switch-group" role="group" aria-label="SQL Execution Mode">
+                <span class="mode-switch-label">Engine Mode:</span>
+                <button type="button" class="mode-btn active-vulnerable" data-set-mode="vulnerable">
+                    <span class="status-dot dot-vulnerable"></span>
+                    Vulnerable
+                </button>
+                <button type="button" class="mode-btn" data-set-mode="secure">
+                    <span class="status-dot dot-secure"></span>
+                    Secure
+                </button>
+            </div>
+            <button type="button" id="reset-db-btn" class="btn-ghost" title="Reset SQLite database to clean seed state">
+                Reset DB
+            </button>
+            <span class="localhost-badge" title="Bound strictly to 127.0.0.1 loopback interface">
+                127.0.0.1 ONLY
+            </span>
+        </div>
+    </header>
+
+    <!-- Active Mode Banner -->
+    <div id="global-mode-banner" class="mode-banner banner-vulnerable">
+        <div class="container banner-inner">
+            <div class="banner-status">
+                <strong id="banner-mode-name">VULNERABLE MODE ACTIVE</strong>
+                <span class="banner-sep">|</span>
+                <span id="banner-mode-desc">Queries use raw Python f-string concatenation (`WHERE username = '...'`). Untrusted input can alter SQL logic.</span>
+            </div>
+            <button type="button" id="banner-toggle-btn" class="banner-switch-link">
+                Switch to Secure Mode &rarr;
+            </button>
+        </div>
+    </div>
+
+    <main class="container main-content">
+        <!-- ================================================================
+             1. LANDING PAGE / OVERVIEW
+             ================================================================ -->
+        <section id="view-overview" class="view-section active">
+            <div class="hero-panel">
+                <div class="hero-content">
+                    <div class="eyebrow">OWASP A03: INJECTION // INTERACTIVE EDUCATIONAL SANDBOX</div>
+                    <h1>SQLi Playground</h1>
+                    <p class="hero-lead">
+                        <strong>SQL Injection (SQLi)</strong> occurs when untrusted user input is concatenated directly into a database query string before parsing. By introducing SQL syntax tokens such as single quotes (<code>'</code>), boolean operators (<code>OR 1=1</code>), set operators (<code>UNION SELECT</code>), or comment markers (<code>--</code>), an attacker can rewrite the query's Abstract Syntax Tree (AST) to bypass authentication or extract unauthorized records.
+                    </p>
+                    <div class="hero-actions">
+                        <button type="button" class="btn btn-primary" data-nav="login">Launch Login Demo</button>
+                        <button type="button" class="btn btn-secondary" data-nav="employees">Explore Employee Search</button>
+                        <button type="button" class="btn btn-secondary" data-nav="attacks">Open Attack Lab</button>
+                    </div>
+                </div>
+
+                <div class="schema-summary-card">
+                    <div class="card-kicker">LOCAL SQLITE SANDBOX SCHEMA</div>
+                    <h3>Fictional Organization: Aegis Cybernetics</h3>
+                    <div class="schema-table-item">
+                        <div class="schema-header">
+                            <code>users</code>
+                            <span class="pill pill-blue">5 Fictional Accounts</span>
+                        </div>
+                        <p>Columns: <code>id, username, password, full_name, role, clearance, email</code></p>
+                    </div>
+                    <div class="schema-table-item">
+                        <div class="schema-header">
+                            <code>employees</code>
+                            <span class="pill pill-green">5 Public + 3 Restricted</span>
+                        </div>
+                        <p>Columns: <code>emp_code, full_name, department, title, clearance_level, salary, is_confidential</code></p>
+                    </div>
+                    <div class="safety-footnote">
+                        All records use 100% fictional identities and run strictly against a local read-protected SQLite database.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Two Execution Modes Selector -->
+            <div class="section-heading-row">
+                <h2>Select Execution Mode</h2>
+                <p>Switch modes anytime to test identical inputs against unsafe string concatenation vs. parameterized queries.</p>
+            </div>
+
+            <div class="mode-cards-grid">
+                <article class="mode-select-card selected-vulnerable" id="card-mode-vulnerable" data-set-mode="vulnerable" tabindex="0" role="button">
+                    <div class="mode-card-top">
+                        <span class="badge badge-danger">UNSAFE IMPLEMENTATION</span>
+                        <span class="mode-active-indicator" id="ind-vulnerable">Currently Selected</span>
+                    </div>
+                    <h3>Vulnerable Mode</h3>
+                    <p>Builds SQL statements via direct string interpolation in <code>vulnerable_queries.py</code>. User input and SQL commands share the same string channel prior to parsing.</p>
+                    <pre class="code-mini"><code>query = f"SELECT * FROM users WHERE username = '{username}' AND password = '{password}'"
+cursor.execute(query)</code></pre>
+                </article>
+
+                <article class="mode-select-card" id="card-mode-secure" data-set-mode="secure" tabindex="0" role="button">
+                    <div class="mode-card-top">
+                        <span class="badge badge-success">DEFENSIVE IMPLEMENTATION</span>
+                        <span class="mode-active-indicator" id="ind-secure">Click to Activate</span>
+                    </div>
+                    <h3>Secure Mode</h3>
+                    <p>Uses parameterized SQL statements (<code>?</code> placeholders) in <code>secure_queries.py</code>. SQLite compiles the static SQL structure before binding user data strictly as literal scalars.</p>
+                    <pre class="code-mini"><code>query = "SELECT * FROM users WHERE username = ? AND password = ?"
+cursor.execute(query, (username, password))</code></pre>
+                </article>
+            </div>
+
+            <!-- Module Navigation Cards -->
+            <div class="section-heading-row">
+                <h2>Demonstration Modules</h2>
+                <p>Structured modules designed for live classroom and university cybersecurity walkthroughs.</p>
+            </div>
+
+            <div class="nav-cards-grid">
+                <div class="module-card" data-nav="login" tabindex="0" role="button">
+                    <div class="module-num">01</div>
+                    <h3>Login Authentication</h3>
+                    <p>Test legitimate fictional logins alongside SQL authentication bypass techniques using live query inspection.</p>
+                    <span class="module-cta">Open Login System &rarr;</span>
+                </div>
+
+                <div class="module-card" data-nav="employees" tabindex="0" role="button">
+                    <div class="module-num">02</div>
+                    <h3>Employee Directory Search</h3>
+                    <p>Observe how <code>LIKE '%...%'</code> string concatenation exposes confidential executive records and cross-table data.</p>
+                    <span class="module-cta">Open Employee Search &rarr;</span>
+                </div>
+
+                <div class="module-card" data-nav="attacks" tabindex="0" role="button">
+                    <div class="module-num">03</div>
+                    <h3>Attack Demonstration Lab</h3>
+                    <p>Guided manual workbench covering authentication bypass, unauthorized data retrieval, and parameterized defense.</p>
+                    <span class="module-cta">Open Attack Lab &rarr;</span>
+                </div>
+
+                <div class="module-card" data-nav="comparison" tabindex="0" role="button">
+                    <div class="module-num">04</div>
+                    <h3>Security Comparison</h3>
+                    <p>Side-by-side code review, SQL AST lifecycle comparison, and defense-in-depth engineering controls.</p>
+                    <span class="module-cta">View Security Comparison &rarr;</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             2. LOGIN SYSTEM + SQL QUERY VISUALIZER
+             ================================================================ -->
+        <section id="view-login" class="view-section">
+            <div class="view-header">
+                <div>
+                    <span class="eyebrow">MODULE 01 // AUTHENTICATION MECHANISM</span>
+                    <h2>Portal Authentication &amp; Query Visualizer</h2>
+                    <p>Compare how Vulnerable concatenation and Secure parameterized queries verify user credentials.</p>
+                </div>
+                <div class="inline-mode-pill-box">
+                    <span>Active Backend:</span>
+                    <button type="button" class="mode-btn-sm" data-set-mode="vulnerable">Vulnerable</button>
+                    <button type="button" class="mode-btn-sm" data-set-mode="secure">Secure</button>
+                </div>
+            </div>
+
+            <div class="workspace-split">
+                <!-- Left Column: Interactive Login Form + Auth Result -->
+                <div class="panel-stack">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Aegis Internal Staff Sign-In</h3>
+                            <span class="mode-tag" data-mode-tag>VULNERABLE</span>
+                        </div>
+
+                        <form id="login-form" autocomplete="off">
+                            <div class="form-group">
+                                <label for="login-username">Username</label>
+                                <input
+                                    type="text"
+                                    id="login-username"
+                                    name="username"
+                                    placeholder="Enter username or SQL payload..."
+                                    spellcheck="false"
+                                >
+                            </div>
+
+                            <div class="form-group">
+                                <label for="login-password">Password</label>
+                                <input
+                                    type="text"
+                                    id="login-password"
+                                    name="password"
+                                    placeholder="Enter password..."
+                                    spellcheck="false"
+                                >
+                                <span class="field-hint">Displayed as plain text intentionally so audiences can observe password input during live presentations.</span>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Execute Login Query</button>
+                                <button type="button" id="login-clear-btn" class="btn btn-ghost-border">Clear</button>
+                            </div>
+                        </form>
+
+                        <div class="reference-box">
+                            <div class="ref-title">Legitimate Demo Accounts (For Baseline Testing)</div>
+                            <div class="ref-grid">
+                                <div><code>guest_demo</code> / <code>welcome123</code> <span class="muted">(Guest Observer)</span></div>
+                                <div><code>m.chen</code> / <code>BlueTeam$2026</code> <span class="muted">(SOC Analyst)</span></div>
+                                <div><code>admin</code> / <span class="muted">(Target account — password unknown to attacker)</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Authentication Session Outcome -->
+                    <div class="card" id="login-outcome-card">
+                        <div class="card-header">
+                            <h3>Application Authentication State</h3>
+                            <span id="login-status-badge" class="badge badge-neutral">AWAITING INPUT</span>
+                        </div>
+                        <div id="login-outcome-body" class="outcome-empty">
+                            Submit credentials above to execute the SQLite authentication query and inspect the session response.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: SQL Query Visualizer -->
+                <div class="visualizer-panel card" id="login-visualizer">
+                    <div class="visualizer-header">
+                        <div>
+                            <span class="card-kicker">REAL-TIME TELEMETRY</span>
+                            <h3>SQL Query Visualizer</h3>
+                        </div>
+                        <span class="exec-timer" id="login-vis-time">Live Preview</span>
+                    </div>
+
+                    <!-- 1. User Input -->
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">1. USER INPUT</span>
+                            <span id="login-input-flag" class="pill pill-neutral">No SQL Tokens</span>
+                        </div>
+                        <div class="vis-kv-grid" id="login-vis-inputs">
+                            <div class="vis-kv"><span class="kv-key">username:</span> <code id="login-vis-user-val">""</code></div>
+                            <div class="vis-kv"><span class="kv-key">password:</span> <code id="login-vis-pass-val">""</code></div>
+                        </div>
+                    </div>
+
+                    <!-- 2. Generated SQL Query -->
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">2. GENERATED SQL STATEMENT</span>
+                            <span id="login-sql-method" class="pill pill-danger">Unsafe String Concatenation</span>
+                        </div>
+                        <pre class="sql-code-box" id="login-vis-sql"></pre>
+                        <div id="login-vis-params" class="bound-params-box hidden"></div>
+                    </div>
+
+                    <!-- 3. Database Response -->
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">3. DATABASE RESPONSE</span>
+                            <span id="login-db-meta" class="muted-mono">Not executed yet</span>
+                        </div>
+                        <pre class="db-response-box" id="login-vis-db">Submit the form to view the raw SQLite query result or parser error.</pre>
+                    </div>
+
+                    <!-- 4. Explanation of What Happened -->
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">4. EXPLANATION OF WHAT HAPPENED</span>
+                        </div>
+                        <div id="login-vis-explanation" class="explanation-box severity-neutral">
+                            <div class="exp-verdict">Live Query Preview Active</div>
+                            <p class="exp-headline">Type into the Username or Password fields to preview how the SQL statement is constructed in real time, then click Execute Login Query.</p>
+                        </div>
+                    </div>
+
+                    <!-- Counterpart Comparison Preview -->
+                    <details class="counterpart-drawer">
+                        <summary>Compare with Counterpart Implementation (<span data-counterpart-label>Secure Parameterized SQL</span>)</summary>
+                        <pre class="sql-code-box counterpart-sql" id="login-vis-counterpart"></pre>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             3. EMPLOYEE SEARCH + SQL QUERY VISUALIZER
+             ================================================================ -->
+        <section id="view-employees" class="view-section">
+            <div class="view-header">
+                <div>
+                    <span class="eyebrow">MODULE 02 // DATA RETRIEVAL &amp; ACCESS CONTROL</span>
+                    <h2>Employee Directory Search</h2>
+                    <p>Public directory queries enforce <code>WHERE is_confidential = 0</code> to hide 3 restricted Executive &amp; Red Team records.</p>
+                </div>
+                <div class="inline-mode-pill-box">
+                    <span>Active Backend:</span>
+                    <button type="button" class="mode-btn-sm" data-set-mode="vulnerable">Vulnerable</button>
+                    <button type="button" class="mode-btn-sm" data-set-mode="secure">Secure</button>
+                </div>
+            </div>
+
+            <div class="workspace-split">
+                <!-- Left Column: Search Input + Results Table -->
+                <div class="panel-stack">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Search Public Staff Directory</h3>
+                            <span class="mode-tag" data-mode-tag>VULNERABLE</span>
+                        </div>
+
+                        <form id="employee-search-form" autocomplete="off">
+                            <div class="form-group">
+                                <label for="employee-query">Employee Name Filter</label>
+                                <div class="search-input-row">
+                                    <input
+                                        type="text"
+                                        id="employee-query"
+                                        name="query"
+                                        placeholder="e.g. Chen, Patel, or leave blank to list public staff..."
+                                        spellcheck="false"
+                                    >
+                                    <button type="submit" class="btn btn-primary">Run Search</button>
+                                    <button type="button" id="employee-clear-btn" class="btn btn-ghost-border">Reset</button>
+                                </div>
+                                <span class="field-hint">
+                                    Database contains <strong>5 public staff</strong> (<code>is_confidential = 0</code>) and <strong>3 restricted records</strong> (<code>is_confidential = 1</code>), plus the separate <strong>users</strong> credentials table.
+                                </span>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Returned Database Records</h3>
+                            <span id="employee-count-badge" class="badge badge-neutral">0 ROWS</span>
+                        </div>
+                        <div id="employee-leak-alert" class="leak-banner hidden"></div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="employee-results-table">
+                                <thead>
+                                    <tr>
+                                        <th>Code / Col 1</th>
+                                        <th>Full Name / Col 2</th>
+                                        <th>Department / Col 3</th>
+                                        <th>Title / Col 4</th>
+                                        <th>Clearance / Col 5</th>
+                                        <th>Salary / Col 6</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="employee-results-tbody">
+                                    <tr>
+                                        <td colspan="6" class="empty-cell">Click "Run Search" to query the employee directory.</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: SQL Query Visualizer -->
+                <div class="visualizer-panel card" id="employee-visualizer">
+                    <div class="visualizer-header">
+                        <div>
+                            <span class="card-kicker">REAL-TIME TELEMETRY</span>
+                            <h3>SQL Query Visualizer</h3>
+                        </div>
+                        <span class="exec-timer" id="emp-vis-time">Live Preview</span>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">1. USER INPUT</span>
+                            <span id="emp-input-flag" class="pill pill-neutral">No SQL Tokens</span>
+                        </div>
+                        <div class="vis-kv-grid">
+                            <div class="vis-kv"><span class="kv-key">search_term:</span> <code id="emp-vis-query-val">""</code></div>
+                        </div>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">2. GENERATED SQL STATEMENT</span>
+                            <span id="emp-sql-method" class="pill pill-danger">Unsafe String Concatenation</span>
+                        </div>
+                        <pre class="sql-code-box" id="emp-vis-sql"></pre>
+                        <div id="emp-vis-params" class="bound-params-box hidden"></div>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">3. DATABASE RESPONSE</span>
+                            <span id="emp-db-meta" class="muted-mono">Not executed yet</span>
+                        </div>
+                        <pre class="db-response-box" id="emp-vis-db">Run a search query to inspect returned SQLite rows or parser errors.</pre>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">4. EXPLANATION OF WHAT HAPPENED</span>
+                        </div>
+                        <div id="emp-vis-explanation" class="explanation-box severity-neutral">
+                            <div class="exp-verdict">Directory Query Ready</div>
+                            <p class="exp-headline">Notice how `WHERE is_confidential = 0 AND full_name LIKE '%...%'` combines an authorization filter and a text search in the same SQL clause.</p>
+                        </div>
+                    </div>
+
+                    <details class="counterpart-drawer">
+                        <summary>Compare with Counterpart Implementation (<span data-counterpart-label>Secure Parameterized SQL</span>)</summary>
+                        <pre class="sql-code-box counterpart-sql" id="emp-vis-counterpart"></pre>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             4. ATTACK DEMONSTRATION (MANUAL WORKBENCH + SCENARIO GUIDES)
+             ================================================================ -->
+        <section id="view-attacks" class="view-section">
+            <div class="view-header">
+                <div>
+                    <span class="eyebrow">MODULE 03 // GUIDED MANUAL EXPLOITATION &amp; DEFENSE LAB</span>
+                    <h2>Attack Demonstration Workbench</h2>
+                    <p>Follow the three scenarios below by manually typing (or copying and pasting) payloads into the interactive workbench—attacks never execute automatically.</p>
+                </div>
+                <div class="inline-mode-pill-box">
+                    <span>Active Backend:</span>
+                    <button type="button" class="mode-btn-sm" data-set-mode="vulnerable">Vulnerable</button>
+                    <button type="button" class="mode-btn-sm" data-set-mode="secure">Secure</button>
+                </div>
+            </div>
+
+            <!-- Guided Scenarios Row -->
+            <div class="scenarios-grid">
+                <!-- Scenario A -->
+                <article class="scenario-card">
+                    <div class="scenario-head">
+                        <span class="badge badge-danger">SCENARIO 1</span>
+                        <span class="scenario-target">Target: Login Endpoint</span>
+                    </div>
+                    <h3>Authentication Bypass</h3>
+                    <p>Log in as Chief Security Officer (<code>admin</code>) without knowing the password by terminating the string literal and commenting out the password condition, or injecting a boolean tautology.</p>
+                    <div class="payload-ref">
+                        <div class="payload-ref-header">
+                            <span>Comment Truncation Payload (Username)</span>
+                            <button type="button" class="copy-btn" data-copy="admin' --">Copy Text</button>
+                        </div>
+                        <code>admin' --</code>
+                    </div>
+                    <div class="payload-ref">
+                        <div class="payload-ref-header">
+                            <span>Boolean Tautology Payload (Username)</span>
+                            <button type="button" class="copy-btn" data-copy="' OR '1'='1' --">Copy Text</button>
+                        </div>
+                        <code>' OR '1'='1' --</code>
+                    </div>
+                    <p class="scenario-note">Enter any arbitrary string in Password, execute in <strong>Vulnerable Mode</strong>, then switch to <strong>Secure Mode</strong> and submit again.</p>
+                </article>
+
+                <!-- Scenario B -->
+                <article class="scenario-card">
+                    <div class="scenario-head">
+                        <span class="badge badge-danger">SCENARIO 2</span>
+                        <span class="scenario-target">Target: Employee Search</span>
+                    </div>
+                    <h3>Unauthorized Record Retrieval</h3>
+                    <p>Override the <code>is_confidential = 0</code> restriction via operator precedence, or splice credentials from the <code>users</code> table via a 6-column <code>UNION SELECT</code>.</p>
+                    <div class="payload-ref">
+                        <div class="payload-ref-header">
+                            <span>Confidential Filter Bypass (Search)</span>
+                            <button type="button" class="copy-btn" data-copy="' OR 1=1 --">Copy Text</button>
+                        </div>
+                        <code>' OR 1=1 --</code>
+                    </div>
+                    <div class="payload-ref">
+                        <div class="payload-ref-header">
+                            <span>Cross-Table Credential Dump (Search)</span>
+                            <button type="button" class="copy-btn" data-copy="' UNION SELECT username, password, full_name, role, clearance, email FROM users --">Copy Text</button>
+                        </div>
+                        <code>' UNION SELECT username, password, full_name, role, clearance, email FROM users --</code>
+                    </div>
+                    <p class="scenario-note">Select <strong>Employee Search Endpoint</strong> below and manually enter either payload in <strong>Vulnerable Mode</strong>.</p>
+                </article>
+
+                <!-- Scenario C -->
+                <article class="scenario-card scenario-card-secure">
+                    <div class="scenario-head">
+                        <span class="badge badge-success">SCENARIO 3</span>
+                        <span class="scenario-target">Target: Both Endpoints</span>
+                    </div>
+                    <h3>Secure Parameterized Defense</h3>
+                    <p>Verify how prepared statements neutralize every payload from Scenarios 1 and 2 without brittle character blacklists or string escaping.</p>
+                    <ol class="scenario-steps">
+                        <li>Toggle Engine Mode at the top right to <strong>Secure</strong>.</li>
+                        <li>Submit <code>admin' --</code> or <code>' OR '1'='1' --</code> in the Login target.</li>
+                        <li>Submit <code>' OR 1=1 --</code> or the <code>UNION SELECT</code> payload in Employee Search.</li>
+                        <li>Inspect Step 2 of the Visualizer: notice the immutable <code>?</code> placeholders and separate <code>Bound Parameters</code> tuple.</li>
+                    </ol>
+                </article>
+            </div>
+
+            <!-- Manual Attack Workbench + Visualizer -->
+            <div class="workspace-split">
+                <div class="panel-stack">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Manual Payload Workbench</h3>
+                            <span class="mode-tag" data-mode-tag>VULNERABLE</span>
+                        </div>
+
+                        <div class="target-tabs" role="tablist" aria-label="Target Endpoint">
+                            <button type="button" class="target-tab active" id="lab-tab-login" data-lab-target="login">
+                                Target 1: Login Endpoint
+                            </button>
+                            <button type="button" class="target-tab" id="lab-tab-search" data-lab-target="search">
+                                Target 2: Employee Search Endpoint
+                            </button>
+                        </div>
+
+                        <!-- Lab Login Form -->
+                        <form id="lab-login-form" autocomplete="off">
+                            <div class="form-group">
+                                <label for="lab-username">Manual Payload — Username Parameter</label>
+                                <input
+                                    type="text"
+                                    id="lab-username"
+                                    placeholder="Type payload manually (e.g. admin' --)"
+                                    spellcheck="false"
+                                >
+                            </div>
+                            <div class="form-group">
+                                <label for="lab-password">Manual Payload — Password Parameter</label>
+                                <input
+                                    type="text"
+                                    id="lab-password"
+                                    placeholder="Type any password (e.g. test)"
+                                    spellcheck="false"
+                                >
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Execute Against Login</button>
+                                <button type="button" id="lab-login-clear" class="btn btn-ghost-border">Clear</button>
+                            </div>
+                        </form>
+
+                        <!-- Lab Search Form -->
+                        <form id="lab-search-form" class="hidden" autocomplete="off">
+                            <div class="form-group">
+                                <label for="lab-query">Manual Payload — Directory Search Parameter</label>
+                                <input
+                                    type="text"
+                                    id="lab-query"
+                                    placeholder="Type payload manually (e.g. ' OR 1=1 --)"
+                                    spellcheck="false"
+                                >
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Execute Against Search</button>
+                                <button type="button" id="lab-search-clear" class="btn btn-ghost-border">Clear</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Workbench Target Output</h3>
+                            <span id="lab-result-badge" class="badge badge-neutral">READY</span>
+                        </div>
+                        <div id="lab-output-container" class="outcome-empty">
+                            Enter a payload manually above and click Execute to inspect the live response from SQLite.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right Column: Workbench SQL Visualizer -->
+                <div class="visualizer-panel card">
+                    <div class="visualizer-header">
+                        <div>
+                            <span class="card-kicker">WORKBENCH INSPECTOR</span>
+                            <h3>SQL Query Visualizer</h3>
+                        </div>
+                        <span class="exec-timer" id="lab-vis-time">Live Preview</span>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">1. USER INPUT</span>
+                            <span id="lab-input-flag" class="pill pill-neutral">No SQL Tokens</span>
+                        </div>
+                        <div class="vis-kv-grid" id="lab-vis-inputs"></div>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">2. GENERATED SQL STATEMENT</span>
+                            <span id="lab-sql-method" class="pill pill-danger">Unsafe String Concatenation</span>
+                        </div>
+                        <pre class="sql-code-box" id="lab-vis-sql"></pre>
+                        <div id="lab-vis-params" class="bound-params-box hidden"></div>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">3. DATABASE RESPONSE</span>
+                            <span id="lab-db-meta" class="muted-mono">Not executed yet</span>
+                        </div>
+                        <pre class="db-response-box" id="lab-vis-db">Manual execution output will appear here.</pre>
+                    </div>
+
+                    <div class="vis-block">
+                        <div class="vis-label-row">
+                            <span class="vis-step">4. EXPLANATION OF WHAT HAPPENED</span>
+                        </div>
+                        <div id="lab-vis-explanation" class="explanation-box severity-neutral">
+                            <div class="exp-verdict">Awaiting Manual Payload</div>
+                            <p class="exp-headline">Type a payload into the workbench input field to preview how it interacts with the SQL statement, then submit to run it against SQLite.</p>
+                        </div>
+                    </div>
+
+                    <details class="counterpart-drawer" open>
+                        <summary>Side-by-Side Counterpart SQL (<span data-counterpart-label>Secure Parameterized SQL</span>)</summary>
+                        <pre class="sql-code-box counterpart-sql" id="lab-vis-counterpart"></pre>
+                    </details>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================
+             5. SECURITY COMPARISON
+             ================================================================ -->
+        <section id="view-comparison" class="view-section">
+            <div class="view-header">
+                <div>
+                    <span class="eyebrow">MODULE 04 // ARCHITECTURAL &amp; DEFENSIVE ANALYSIS</span>
+                    <h2>Vulnerable vs. Secure Implementation Comparison</h2>
+                    <p>Understanding why string concatenation creates injection vulnerabilities and how prepared statements structurally eliminate them.</p>
+                </div>
+            </div>
+
+            <!-- Visual Pipeline Comparison -->
+            <div class="comparison-pipelines">
+                <div class="pipeline-card pipeline-vuln">
+                    <div class="pipeline-header">
+                        <span class="badge badge-danger">VULNERABLE PIPELINE</span>
+                        <h3>Concatenate-Then-Parse (In-Band Mixing)</h3>
+                    </div>
+                    <div class="flow-steps">
+                        <div class="flow-node">
+                            <span class="flow-num">1</span>
+                            <div>
+                                <strong>Untrusted Input Arrives</strong>
+                                <code>username = "admin' --"</code>
+                            </div>
+                        </div>
+                        <div class="flow-arrow">&darr;</div>
+                        <div class="flow-node flow-node-danger">
+                            <span class="flow-num">2</span>
+                            <div>
+                                <strong>Application Concatenates Raw String</strong>
+                                <code>WHERE username = 'admin' --' AND password = '...'</code>
+                            </div>
+                        </div>
+                        <div class="flow-arrow">&darr;</div>
+                        <div class="flow-node flow-node-danger">
+                            <span class="flow-num">3</span>
+                            <div>
+                                <strong>SQL Parser Builds Mutated AST</strong>
+                                <span>Parser cannot distinguish developer SQL from attacker SQL; password predicate is discarded as a comment.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pipeline-card pipeline-sec">
+                    <div class="pipeline-header">
+                        <span class="badge badge-success">SECURE PIPELINE</span>
+                        <h3>Compile-Then-Bind (Parameterized Queries)</h3>
+                    </div>
+                    <div class="flow-steps">
+                        <div class="flow-node">
+                            <span class="flow-num">1</span>
+                            <div>
+                                <strong>Static SQL Template Compiled First</strong>
+                                <code>WHERE username = ? AND password = ?</code>
+                            </div>
+                        </div>
+                        <div class="flow-arrow">&darr;</div>
+                        <div class="flow-node flow-node-success">
+                            <span class="flow-num">2</span>
+                            <div>
+                                <strong>Database Locks Abstract Syntax Tree (AST)</strong>
+                                <span>Logical structure (`AND`, table target, column count) is finalized and immutable.</span>
+                            </div>
+                        </div>
+                        <div class="flow-arrow">&darr;</div>
+                        <div class="flow-node flow-node-success">
+                            <span class="flow-num">3</span>
+                            <div>
+                                <strong>Parameters Bound as Pure Scalar Values</strong>
+                                <code>param[1] = "admin' --"</code>
+                                <span>Compared literally against the `username` column; zero syntactic interpretation.</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Side-by-Side Source Code Comparison -->
+            <div class="code-comparison-grid">
+                <div class="card code-card-vuln">
+                    <div class="card-header">
+                        <h3><code>vulnerable_queries.py</code></h3>
+                        <span class="badge badge-danger">DO NOT USE IN PRODUCTION</span>
+                    </div>
+                    <pre class="code-block"><code># UNSAFE: Direct f-string interpolation mixes code and data
+def vulnerable_login(username: str, password: str):
+    raw_query = (
+        "SELECT id, username, full_name, role, clearance, email "
+        "FROM users "
+        f"WHERE username = '{username}' AND password = '{password}'"
+    )
+    # SQLite parses user input as executable SQL grammar
+    cursor.execute(raw_query)
+    return cursor.fetchone()
+
+
+def vulnerable_employee_search(search_term: str):
+    raw_query = (
+        "SELECT emp_code, full_name, department, title, clearance_level, salary "
+        "FROM employees "
+        f"WHERE is_confidential = 0 AND full_name LIKE '%{search_term}%'"
+    )
+    cursor.execute(raw_query)
+    return cursor.fetchall()</code></pre>
+                </div>
+
+                <div class="card code-card-sec">
+                    <div class="card-header">
+                        <h3><code>secure_queries.py</code></h3>
+                        <span class="badge badge-success">RECOMMENDED PATTERN</span>
+                    </div>
+                    <pre class="code-block"><code># SAFE: Static SQL template with `?` parameter placeholders
+def secure_login(username: str, password: str):
+    sql_template = (
+        "SELECT id, username, full_name, role, clearance, email "
+        "FROM users "
+        "WHERE username = ? AND password = ?"
+    )
+    # Parameters are passed separately as a tuple of scalar values
+    cursor.execute(sql_template, (username, password))
+    return cursor.fetchone()
+
+
+def secure_employee_search(search_term: str):
+    sql_template = (
+        "SELECT emp_code, full_name, department, title, clearance_level, salary "
+        "FROM employees "
+        "WHERE is_confidential = 0 AND full_name LIKE ?"
+    )
+    cursor.execute(sql_template, (f"%{search_term[:120]}%",))
+    return cursor.fetchall()</code></pre>
+                </div>
+            </div>
+
+            <!-- Core Concepts & Defense-in-Depth Grid -->
+            <div class="concepts-grid">
+                <article class="card concept-card">
+                    <div class="card-kicker">ROOT CAUSE</div>
+                    <h3>1. Why the Vulnerability Exists</h3>
+                    <p>
+                        Classic SQL Injection is an <strong>in-band command/data confusion flaw</strong>. When an application builds SQL queries via string concatenation (<code>+</code>, <code>%</code>, <code>.format()</code>, or Python f-strings), it flattens trusted developer instructions and untrusted external data into a single plain-text string before handing it to the database parser.
+                    </p>
+                </article>
+
+                <article class="card concept-card">
+                    <div class="card-kicker">EXPLOIT MECHANICS</div>
+                    <h3>2. How Attackers Manipulate SQL Logic</h3>
+                    <ul class="clean-list">
+                        <li><strong>Delimiter Escape (<code>'</code>):</strong> Exits the string literal context and enters the SQL command context.</li>
+                        <li><strong>Operator Precedence (<code>OR 1=1</code>):</strong> Because <code>AND</code> binds tighter than <code>OR</code>, appending <code>OR 1=1</code> overrides prior access filters like <code>is_confidential = 0</code>.</li>
+                        <li><strong>Comment Truncation (<code>--</code>):</strong> Forces the SQL engine to ignore trailing checks such as <code>AND password = '...'</code>.</li>
+                        <li><strong>Set Splicing (<code>UNION SELECT</code>):</strong> Appends a second query against sensitive tables like <code>users</code> when column counts match.</li>
+                    </ul>
+                </article>
+
+                <article class="card concept-card">
+                    <div class="card-kicker">PRIMARY REMEDIATION</div>
+                    <h3>3. Why Prepared Statements Prevent SQLi</h3>
+                    <p>
+                        Parameterized queries (prepared statements) separate query execution into two isolated phases: <strong>Compilation</strong> and <strong>Parameter Binding</strong>. Because the database compiles the SQL syntax tree using placeholders (<code>?</code> in SQLite, <code>%s</code>/<code>$1</code> in PostgreSQL) before inspecting the parameter tuple, user input can never create new operators, clauses, or comments—even if it contains quotes or SQL keywords.
+                    </p>
+                </article>
+
+                <article class="card concept-card">
+                    <div class="card-kicker">DEFENSE IN DEPTH</div>
+                    <h3>4. Complementary Security Controls</h3>
+                    <ul class="clean-list">
+                        <li><strong>Strict Input Validation &amp; Allowlisting:</strong> Validate data types, lengths, and formats (e.g., allowlists for sort columns or enum filters where SQL parameters cannot bind identifiers).</li>
+                        <li><strong>Least-Privilege Database Accounts:</strong> Run web app connections with minimal table permissions (e.g., separate read-only directory roles from authentication tables).</li>
+                        <li><strong>Safe Error Handling:</strong> Log database exceptions internally and return generic error responses so attackers cannot probe column counts or SQL dialects.</li>
+                        <li><strong>Cryptographic Password Hashing:</strong> Hash passwords with <strong>Argon2id</strong> or <strong>bcrypt</strong> so credentials remain protected even if a table is exposed.</li>
+                    </ul>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container footer-inner">
+            <span><strong>SQLi Playground</strong> — Educational Cybersecurity Demonstration Application</span>
+            <span>Fictional Data Only &bull; Localhost Loopback Bound (<code>127.0.0.1</code>)</span>
+        </div>
+    </footer>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
